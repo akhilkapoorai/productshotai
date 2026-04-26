@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "ProductShot AI"
+version = "1.0.0"
+id = "artifacts/productshot-ai"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21914
+
+[services.development]
+run = "pnpm --filter @workspace/productshot-ai run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/productshot-ai", "run", "build" ]
+publicDir = "artifacts/productshot-ai/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21914"
+BASE_PATH = "/"

@@ -1,0 +1,269 @@
+Build a full-stack web application called "ProductShot AI" — an e-commerce product image generator. Below are the complete requirements. Do not ask clarifying questions; implement everything described.
+
+---
+
+## Overview
+
+The app allows a user to upload up to 5 product images, optionally enter a text prompt describing the product, and then uses the Google Gemini API (gemini-2.0-flash model or the latest available Gemini multimodal model) to:
+1. Analyze the uploaded image(s) to identify what the product is.
+2. Generate a set of contextual lifestyle images showing the product in realistic, e-commerce-ready settings (e.g., being worn, used in context, displayed on a shelf, shown in its natural environment).
+
+The final generated images are intended for use in e-commerce product listings. The app must be production-ready, mobile-first, fully tested, and deployable as a public website.
+
+---
+
+## Tech Stack
+
+- **Frontend**: React (with Vite) or Next.js — use whichever is better suited for deployment on Replit
+- **Backend**: Node.js with Express (or Next.js API routes if using Next.js)
+- **AI Integration**: Google Gemini API using the `@google/generative-ai` npm package
+  - Use `gemini-2.0-flash` model (or the latest available Gemini 1.5/2.0 multimodal model that supports image input and image generation/description)
+  - For image generation, use Gemini's image generation capability (Imagen via Gemini API) if available, or alternatively use the Gemini model to generate detailed scene prompts and then call the Imagen API or a compatible image generation endpoint
+  - If direct image generation is not available through the Gemini SDK at build time, fall back to generating 3–5 richly detailed image prompts and display them clearly to the user with a note explaining the limitation
+- **Styling**: Tailwind CSS
+- **Testing**: Vitest (unit/integration) + Playwright (end-to-end)
+- **Deployment**: Configure for Replit deployment (replit.toml, .replit config, proper start scripts)
+
+---
+
+## Environment Variables
+
+Create a `.env` file (and a `.env.example` with placeholder values) with:
+- `GEMINI_API_KEY` — Google Gemini API key
+- `PORT` — server port (default 3000)
+
+Never hardcode API keys. Load them via `process.env`.
+
+---
+
+## UI / UX Design — Dark Gaming Theme
+
+The app must have a dark theme inspired by online gaming UIs (think: deep dark backgrounds, subtle glowing accents, clean futuristic typography). Specific requirements:
+
+- **Background**: Near-black (`#0d0d0f` or similar deep dark)
+- **Primary accent**: Electric purple or cyan (e.g., `#7c3aed` purple or `#06b6d4` cyan) — use for buttons, borders, highlights
+- **Secondary accent**: A complementary neon-adjacent tone (e.g., a muted magenta or teal glow on hover states)
+- **Text**: White (`#f0f0f0`) for headings, light gray (`#a1a1aa`) for body/secondary text
+- **Cards/panels**: Dark surface cards (`#18181b` or `#1c1c1f`) with a subtle border (`1px solid rgba(255,255,255,0.08)`)
+- **Buttons**: Gradient or solid accent-colored with slight glow on hover (`box-shadow` with accent color at low opacity)
+- **Font**: Use "Inter" (from Google Fonts) or a system sans-serif stack. Headings can use a slightly bolder weight.
+- **Logo/header**: App name "ProductShot AI" displayed prominently at top with a small icon (camera or sparkle emoji is fine)
+- **Overall feel**: Clean, modern, high-tech — like a professional SaaS tool with gaming aesthetics, not cartoonish
+
+---
+
+## Core Features
+
+### 1. Image Upload
+- A drag-and-drop upload zone AND a tap-to-upload button (both must work)
+- Accept image formats: JPEG, PNG, WebP, HEIC
+- Maximum 5 images per session
+- Show thumbnail previews of uploaded images with an X button to remove each one
+- Show a counter: "X / 5 images uploaded"
+- Images must be converted to base64 for sending to the Gemini API
+
+### 2. Text Prompt Input (optional)
+- A textarea labeled "Describe your product (optional)"
+- Placeholder text: "e.g. Running shoes for trail hiking, size 10, grey and orange"
+- Character limit: 500 characters with a live counter shown below
+
+### 3. AI Analysis & Generation
+When the user clicks "Generate Images":
+- Show a loading state with animated spinner and status messages cycling through: "Analyzing your product...", "Identifying context...", "Creating lifestyle scenes...", "Almost ready..."
+- Send the uploaded image(s) + optional text prompt to the Gemini API backend endpoint
+- The backend must:
+  a. Send the images to Gemini with a structured system prompt (see Prompt Engineering section below)
+  b. Parse Gemini's response to extract: (1) product identification summary, (2) list of 4–6 scene descriptions
+  c. If Gemini image generation is available: generate actual images for each scene
+  d. Return results as JSON to the frontend
+
+### 4. Results Display
+- Show a "Product Identified" card at the top with the AI's product description (1–2 sentences)
+- Below that, display a grid of generated scene images (or scene prompt cards if image generation is unavailable)
+- Each result card must show:
+  - The generated image (or a styled placeholder with the scene description if no image)
+  - A scene label (e.g., "In use", "On display", "In environment")
+  - A "Download" button for each image
+- Include a "Generate Again" button to re-run with the same inputs
+- Include a "Start Over" button to reset the entire session
+
+### 5. Download
+- Each generated image must be individually downloadable
+- Add a "Download All" button that downloads all images as a zip file (use `jszip` npm package)
+
+---
+
+## Prompt Engineering (Backend System Prompt to Gemini)
+
+Use the following structured system prompt when calling the Gemini API:
+
+```
+You are a professional e-commerce product photographer and marketing specialist. 
+
+The user will provide one or more images of a product. Your job is to:
+
+1. IDENTIFY the product: Describe what it is in 1–2 sentences (brand, type, color, key features if visible).
+
+2. GENERATE SCENE DESCRIPTIONS: Create exactly 5 distinct, vivid scene descriptions showing this product in realistic lifestyle contexts that would appeal to online shoppers. Each scene should:
+   - Show the product being used, worn, displayed, or encountered in a natural real-world setting
+   - Be specific to what the product IS (e.g., for running shoes: on a trail, at a gym, on a shoe rack, being worn by a runner, close-up on pavement)
+   - Be visually rich and cinematic — describe lighting, environment, mood
+   - Be suitable for a professional e-commerce listing
+
+Return your response in the following JSON format ONLY — no extra text:
+{
+  "product_summary": "string — 1 to 2 sentence product description",
+  "scenes": [
+    {
+      "label": "short scene label (2–4 words)",
+      "description": "detailed scene description for image generation (2–3 sentences)",
+      "image_prompt": "optimized prompt for image generation model, starting with the product description"
+    }
+  ]
+}
+```
+
+---
+
+## API Endpoints
+
+Create the following REST API routes:
+
+### POST `/api/analyze`
+- Request body: `{ images: [{ base64: string, mimeType: string }], prompt: string }`
+- Calls Gemini API with the system prompt above
+- Returns: `{ product_summary: string, scenes: [...] }`
+
+### POST `/api/generate-image`
+- Request body: `{ image_prompt: string, scene_label: string }`
+- Calls image generation API (Gemini Imagen or fallback)
+- Returns: `{ image_base64: string }` or `{ error: string, fallback_prompt: string }`
+
+### GET `/api/health`
+- Returns: `{ status: "ok", timestamp: string }`
+
+---
+
+## Mobile-First Responsive Design
+
+This app MUST be fully functional on mobile browsers (iOS Safari, Android Chrome) since users will photograph products with their phones and use the app immediately.
+
+Requirements:
+- Viewport meta tag: ``
+- Touch-friendly tap targets: all buttons minimum 44x44px
+- Upload zone must support iOS photo library and camera roll access
+- The image grid must be single-column on mobile, 2-column on tablet, 3-column on desktop
+- Font sizes must be readable on small screens (minimum 14px body text)
+- No horizontal scroll on any viewport
+- Sticky header with app name
+- Loading spinner and status messages must be clearly visible on mobile
+- Test that drag-and-drop gracefully degrades to tap-to-upload on touch devices
+
+---
+
+## Testing
+
+### Unit Tests (Vitest)
+Write tests in a `/tests/unit/` directory covering:
+- `parseGeminiResponse(rawText)` — correctly parses valid JSON, handles malformed JSON gracefully, handles missing fields
+- `validateImageUpload(file)` — accepts valid image types, rejects non-images, rejects files over 10MB, rejects when 5 images already uploaded
+- `buildGeminiPayload(images, prompt)` — correctly structures the API payload
+- `sanitizePrompt(text)` — trims whitespace, enforces 500 char limit
+
+### Integration Tests (Vitest)
+Write tests in `/tests/integration/` covering:
+- POST `/api/analyze` with a mock Gemini response — returns correctly shaped JSON
+- POST `/api/analyze` with missing images — returns 400 error
+- POST `/api/analyze` when Gemini API fails — returns 500 with error message
+- GET `/api/health` — returns 200 with status ok
+
+### End-to-End Tests (Playwright)
+Write tests in `/tests/e2e/` covering:
+- Full happy path: upload 1 image → click Generate → see results
+- Upload 5 images and verify the 6th is rejected
+- Verify "Download" button triggers a file download
+- Verify the app renders correctly on a 390px wide viewport (iPhone size)
+- Verify loading states appear and disappear correctly
+
+### Test Scripts in package.json
+```
+"test": "vitest run",
+"test:watch": "vitest",
+"test:e2e": "playwright test",
+"test:coverage": "vitest run --coverage"
+```
+
+---
+
+## Error Handling
+
+- If the Gemini API key is missing or invalid: show a clear error message in the UI ("API configuration error — please contact support")
+- If no images are uploaded and the user clicks Generate: show inline validation error
+- If the Gemini response cannot be parsed: show a friendly error and allow retry
+- If image generation fails: show the scene description as a styled text card with an "Image generation unavailable" badge
+- All API errors must be logged to the server console with timestamps
+- Frontend must never show raw error stack traces to the user
+
+---
+
+## Project Structure
+
+Organize the project as follows:
+```
+/
+├── client/               # React frontend (or pages/ if Next.js)
+│   ├── src/
+│   │   ├── components/   # ImageUploader, ResultsGrid, LoadingOverlay, Header
+│   │   ├── hooks/        # useImageUpload, useGenerate
+│   │   ├── utils/        # parseGeminiResponse, validateImageUpload, etc.
+│   │   └── App.jsx
+├── server/               # Express backend
+│   ├── routes/           # analyze.js, generate.js, health.js
+│   ├── services/         # geminiService.js, imageService.js
+│   └── index.js
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── e2e/
+├── .env.example
+├── .replit
+├── replit.toml
+├── package.json
+└── README.md
+```
+
+---
+
+## README
+
+Create a `README.md` with:
+- App description and screenshot placeholder
+- Setup instructions (clone, install deps, add `.env`, run dev server)
+- How to run tests
+- How to deploy on Replit
+- Notes on Gemini API setup (link to Google AI Studio)
+
+---
+
+## Deployment Configuration
+
+Create a `.replit` file and `replit.toml` configured to:
+- Install dependencies on first run
+- Run the production build and start the server
+- Expose the correct port
+- Set `NODE_ENV=production` for the deployed version
+
+---
+
+## Final Checklist Before Completion
+
+Before finishing, verify:
+- [ ] App runs with `npm run dev` without errors
+- [ ] All unit and integration tests pass with `npm test`
+- [ ] Playwright tests pass with `npm run test:e2e`
+- [ ] App is fully usable on a 390px mobile viewport
+- [ ] Dark gaming theme is applied consistently across all components
+- [ ] Image upload, analysis, and results display all work end-to-end
+- [ ] `.env.example` exists with placeholder values
+- [ ] README is complete
+- [ ] No API keys are hardcoded anywhere in the codebase

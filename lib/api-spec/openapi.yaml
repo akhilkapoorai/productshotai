@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: ProductShot AI API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: productshot
+    description: ProductShot AI generation operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,83 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /analyze:
+    post:
+      operationId: analyzeProduct
+      tags: [productshot]
+      summary: Analyze uploaded product images
+      description: Identifies the product and generates lifestyle scene descriptions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeRequestPayload"
+      responses:
+        "200":
+          description: Analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /generate-image:
+    post:
+      operationId: generateSceneImage
+      tags: [productshot]
+      summary: Generate a lifestyle scene image
+      description: Generates an image from a scene prompt using Gemini image generation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateRequestPayload"
+      responses:
+        "200":
+          description: Generated image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /examples:
+    get:
+      operationId: listExamplePrompts
+      tags: [productshot]
+      summary: List example product ideas
+      description: Returns a curated list of example product prompts users can try.
+      responses:
+        "200":
+          description: Example prompts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ExamplePrompt"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +112,102 @@ components:
           type: string
       required:
         - status
-
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    UploadedImage:
+      type: object
+      properties:
+        base64:
+          type: string
+          description: Raw base64-encoded image bytes (no data URL prefix).
+        mimeType:
+          type: string
+          description: MIME type, e.g. image/jpeg, image/png, image/webp.
+      required:
+        - base64
+        - mimeType
+    AnalyzeRequestPayload:
+      type: object
+      properties:
+        images:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/UploadedImage"
+        prompt:
+          type: string
+          description: Optional user-provided product description.
+      required:
+        - images
+    Scene:
+      type: object
+      properties:
+        label:
+          type: string
+        description:
+          type: string
+        imagePrompt:
+          type: string
+      required:
+        - label
+        - description
+        - imagePrompt
+    AnalyzeResult:
+      type: object
+      properties:
+        productSummary:
+          type: string
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Scene"
+      required:
+        - productSummary
+        - scenes
+    GenerateRequestPayload:
+      type: object
+      properties:
+        imagePrompt:
+          type: string
+        sceneLabel:
+          type: string
+        referenceImage:
+          $ref: "#/components/schemas/UploadedImage"
+      required:
+        - imagePrompt
+        - sceneLabel
+    GenerateResult:
+      type: object
+      properties:
+        b64Json:
+          type: string
+        mimeType:
+          type: string
+        sceneLabel:
+          type: string
+      required:
+        - b64Json
+        - mimeType
+        - sceneLabel
+    ExamplePrompt:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        prompt:
+          type: string
+        category:
+          type: string
+      required:
+        - id
+        - title
+        - prompt
+        - category
